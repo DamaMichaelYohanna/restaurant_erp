@@ -1,0 +1,33 @@
+# ─── Django core ──────────────────────────────────────────────────────────────
+Django>=5.0,<6.0
+djangorestframework>=3.15,<4.0
+django-filter>=24.0
+
+# ─── Database ─────────────────────────────────────────────────────────────────
+psycopg[binary]>=3.1          # PostgreSQL adapter (psycopg3 — async-ready)
+dj-database-url>=2.1          # Parse DATABASE_URL env var
+
+# ─── Configuration & Secrets ──────────────────────────────────────────────────
+python-decouple>=3.8          # Reads from .env / os.environ, with type casting
+
+# ─── Caching & Message Broker ─────────────────────────────────────────────────
+redis>=5.0
+django-redis>=5.4             # Redis cache backend for Django
+
+# ─── Task Queue ───────────────────────────────────────────────────────────────
+celery>=5.3
+django-celery-beat>=2.6       # DB-backed periodic task scheduler
+django-celery-results>=2.5    # Store task results in Django ORM
+
+# ─── Real-time (WebSockets) ───────────────────────────────────────────────────
+channels>=4.1
+channels-redis>=4.2           # Channel layer backed by Redis
+
+# ─── Auth & Security ──────────────────────────────────────────────────────────
+djangorestframework-simplejwt>=5.3   # JWT authentication
+django-cors-headers>=4.3             # CORS for API consumers
+
+# ─── Utilities ────────────────────────────────────────────────────────────────
+Pillow>=10.0                  # Image handling (menus, receipts, etc.)
+python-slugify>=8.0           # URL-safe slugs
+phonenumbers>=8.13            # Phone number validation

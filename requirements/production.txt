@@ -1,0 +1,10 @@
+-r base.txt
+
+# ─── WSGI Server ──────────────────────────────────────────────────────────────
+gunicorn>=22.0                # Production WSGI server
+
+# ─── Static Files ─────────────────────────────────────────────────────────────
+whitenoise>=6.7               # Efficient static file serving (with brotli)
+
+# ─── Monitoring & Logging ─────────────────────────────────────────────────────
+sentry-sdk[django]>=2.0       # Error tracking & performance monitoring

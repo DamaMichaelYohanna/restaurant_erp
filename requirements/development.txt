@@ -1,0 +1,11 @@
+-r base.txt
+
+# ─── Debugging ────────────────────────────────────────────────────────────────
+django-debug-toolbar>=4.3     # SQL query inspection in browser
+django-extensions>=3.2        # shell_plus, runserver_plus, graph_models, etc.
+Werkzeug>=3.0                 # Required by runserver_plus (SSL + debugger)
+pyOpenSSL>=24.0               # Required by runserver_plus for HTTPS
+
+# ─── Development Utilities ────────────────────────────────────────────────────
+ipython>=8.0                  # Enhanced REPL for shell_plus
+watchdog>=4.0                 # Faster file watcher for auto-reload

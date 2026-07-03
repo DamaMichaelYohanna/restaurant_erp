@@ -1,0 +1,16 @@
+-r base.txt
+
+# ─── Test Runner ──────────────────────────────────────────────────────────────
+pytest>=8.0
+pytest-django>=4.8            # Django plugin for pytest
+pytest-cov>=5.0               # Coverage reporting
+pytest-xdist>=3.5             # Parallel test execution
+pytest-mock>=3.12             # Mocker fixture (cleaner than unittest.mock)
+
+# ─── Factories ────────────────────────────────────────────────────────────────
+factory-boy>=3.3              # Test data factories (integrates with Faker)
+Faker>=25.0                   # Realistic fake data generation
+
+# ─── API Testing ──────────────────────────────────────────────────────────────
+freezegun>=1.4                # Freeze time in tests
+responses>=0.25               # Mock HTTP requests
