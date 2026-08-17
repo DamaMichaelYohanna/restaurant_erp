@@ -23,15 +23,8 @@ SECRET_KEY: str = "testing-secret-key-not-for-production-use-only"  # noqa: S105
 
 DATABASES: dict = {  # type: ignore[assignment]
     "default": {
-        "ENGINE": "django.db.backends.postgresql",
-        "NAME": "restaurant_erp_test",
-        "USER": "erp_user",
-        "PASSWORD": "erp_password",
-        "HOST": "localhost",
-        "PORT": "5432",
-        "TEST": {
-            "NAME": "restaurant_erp_test",
-        },
+        "ENGINE": "django.db.backends.sqlite3",
+        "NAME": ":memory:",
     }
 }
 
@@ -48,9 +41,11 @@ PASSWORD_HASHERS: list[str] = [
 
 CACHES: dict = {  # type: ignore[assignment]
     "default": {
-        "BACKEND": "django.core.cache.backends.dummy.DummyCache",
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
     }
 }
+SESSION_ENGINE = "django.contrib.sessions.backends.db"
+
 
 # ─── Celery ───────────────────────────────────────────────────────────────────
 # Execute tasks synchronously inline — no broker required during tests.
@@ -88,3 +83,8 @@ LOGGING: dict = {  # type: ignore[assignment]
         "handlers": ["null"],
     },
 }
+
+INSTALLED_APPS = [app for app in INSTALLED_APPS if app != "debug_toolbar"]
+MIDDLEWARE = [mw for mw in MIDDLEWARE if "debug_toolbar" not in mw]
+DEBUG_TOOLBAR_CONFIG = {"IS_RUNNING_TESTS": False}
+

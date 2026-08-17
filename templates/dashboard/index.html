@@ -1,0 +1,656 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard | Restaurant ERP SaaS{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Executive Command Center</h1>
+    <p class="page-subtitle">
+      Real-time inventory valuation, leakage analytics, FIFO batch lineage & inter-branch transfer handoffs in NGN (₦).
+      {% if selected_year %}
+      <span class="badge badge-info" style="margin-left: 8px; font-weight: 600;">Filtered by Year: {{ selected_year }}</span>
+      {% endif %}
+    </p>
+  </div>
+  <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
+    <!-- Year Filter Selector -->
+    <form method="GET" action="{% url 'dashboard:index' %}" id="yearFilterForm" style="display: flex; align-items: center; gap: 8px; background: rgba(22,28,45,0.8); padding: 6px 12px; border-radius: 8px; border: 1px solid rgba(212,175,55,0.3);">
+      <label for="yearSelect" style="font-size: 13px; font-weight: 600; color: #d4af37; white-space: nowrap; margin: 0;">
+        <i class="fa-solid fa-calendar-days" style="margin-right: 4px;"></i> Year:
+      </label>
+      <select name="year" id="yearSelect" onchange="document.getElementById('yearFilterForm').submit()" style="width: auto; padding: 4px 10px; font-size: 13px; background: #0a1128; border: 1px solid rgba(255,255,255,0.2); border-radius: 6px; color: #fff; cursor: pointer;">
+        <option value="" {% if not selected_year %}selected{% endif %}>All Years</option>
+        {% for y in available_years %}
+        <option value="{{ y }}" {% if selected_year == y %}selected{% endif %}>{{ y }}</option>
+        {% endfor %}
+      </select>
+    </form>
+
+    {% if user.role == 'SUPER_ADMIN' or user.role == 'TENANT_ADMIN' or user.role == 'CHEF' %}
+    <button class="btn btn-navy" onclick="openModal('kitchenWasteModal')">
+      <i class="fa-solid fa-trash-can"></i> Log Kitchen Waste
+    </button>
+    {% endif %}
+    
+    {% if user.role == 'SUPER_ADMIN' or user.role == 'TENANT_ADMIN' or user.role == 'INVENTORY_MANAGER' %}
+    <button class="btn btn-gold" onclick="openModal('depletionModal')">
+      <i class="fa-solid fa-cash-register"></i> Simulate POS Depletion
+    </button>
+    {% endif %}
+  </div>
+</div>
+
+<!-- ==========================================================================
+     TAB 1: EXECUTIVE OVERVIEW & LEAKAGE ANALYTICS
+     ========================================================================== -->
+<div class="tab-content active" id="tab-overview">
+  
+  <!-- Theoretical vs Actual (TvA) Leakage Matrix Card -->
+  <div class="card" style="border: var(--border-gold); background: linear-gradient(135deg, rgba(22,28,45,1) 0%, rgba(10,17,40,1) 100%);">
+    <div class="card-header">
+      <div class="card-title">
+        <i class="fa-solid fa-chart-pie"></i> Real-Time Variance & Leakage Matrix (TvA)
+        {% if selected_year %}
+        <span style="font-size: 12px; color: var(--gray-400); margin-left: 8px;">({{ selected_year }})</span>
+        {% endif %}
+      </div>
+      <span class="badge {{ health_badge }}">{{ health_label }}</span>
+    </div>
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px; text-align: center; padding: 10px 0;">
+      <div>
+        <div style="font-size: 12px; color: var(--gray-400); text-transform: uppercase;">Expected POS Value</div>
+        <div class="kpi-value tabular-nums">₦{{ expected_pos_value|floatformat:2 }}</div>
+      </div>
+      <div>
+        <div style="font-size: 12px; color: var(--gray-400); text-transform: uppercase;">Actual Depleted FIFO Cost</div>
+        <div class="kpi-value gold tabular-nums">₦{{ actual_fifo_cost|floatformat:2 }}</div>
+      </div>
+      <div>
+        <div style="font-size: 12px; color: var(--gray-400); text-transform: uppercase;">Variance / Shrinkage %</div>
+        <div class="kpi-value tabular-nums" style="color: {% if variance_percent > 5 %}var(--status-danger){% elif variance_percent > 2 %}var(--status-warning){% else %}var(--status-success){% endif %};">
+          {{ variance_percent|floatformat:2 }}%
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-title">Total Stock Valuation</div>
+      <div class="kpi-value gold tabular-nums">₦{{ total_valuation|floatformat:2 }}</div>
+      <div class="kpi-subtext positive"><i class="fa-solid fa-arrow-trend-up"></i> Live FIFO Valuation</div>
+    </div>
+    
+    <div class="kpi-card">
+      <div class="kpi-title">Active Batch Lots</div>
+      <div class="kpi-value tabular-nums">{{ active_batch_count }}</div>
+      <div class="kpi-subtext"><i class="fa-solid fa-layer-group"></i> Auto-ingested via GRN</div>
+    </div>
+
+    <div class="kpi-card">
+      <div class="kpi-title">Low Stock Alerts</div>
+      <div class="kpi-value tabular-nums {% if low_stock_count > 0 %}gold{% endif %}">{{ low_stock_count }}</div>
+      <div class="kpi-subtext"><i class="fa-solid fa-triangle-exclamation"></i> Reorder threshold reached</div>
+    </div>
+
+    <div class="kpi-card">
+      <div class="kpi-title">Transit Handoffs</div>
+      <div class="kpi-value tabular-nums">{{ transfers.count }}</div>
+      <div class="kpi-subtext"><i class="fa-solid fa-truck-arrow-right"></i> Inter-branch transfers</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title">
+        <i class="fa-solid fa-clock-rotate-left"></i> Live Stock Movement Ledger (Audit Stream)
+      </div>
+      <span class="badge badge-fifo">Click row to open Batch Lineage Drawer</span>
+    </div>
+    <div class="table-container">
+      <table class="custom-table">
+        <thead>
+          <tr>
+            <th>Reference</th>
+            <th>Item</th>
+            <th>Type</th>
+            <th>Batch Lot</th>
+            <th>Quantity</th>
+            <th>Unit Cost (₦)</th>
+            <th>Total Valuation (₦)</th>
+            <th>Timestamp</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for mvt in movements %}
+          <tr onclick="openDrawer('{{ mvt.item.name }}', '{{ mvt.batch.batch_number|default:mvt.reference_number }}', '{{ mvt.unit_cost }}', '{{ mvt.quantity }} {{ mvt.item.uom.symbol }}', '{{ mvt.created_at|date:"Y-m-d H:i" }}')">
+            <td><strong>{{ mvt.reference_number }}</strong></td>
+            <td>{{ mvt.item.name }}</td>
+            <td>
+              <span class="badge {% if mvt.movement_type == 'RECEIPT' or mvt.movement_type == 'PRODUCTION_YIELD' %}badge-success{% else %}badge-warning{% endif %}">
+                {{ mvt.movement_type }}
+              </span>
+            </td>
+            <td>{% if mvt.batch %}<code>{{ mvt.batch.batch_number }}</code>{% else %}<em class="text-muted">Standard Cost</em>{% endif %}</td>
+            <td style="color: {% if mvt.quantity < 0 %}var(--status-danger){% else %}var(--status-success){% endif %}; font-weight: 600;" class="tabular-nums">
+              {{ mvt.quantity }} {{ mvt.item.uom.symbol }}
+            </td>
+            <td class="tabular-nums">₦{{ mvt.unit_cost|floatformat:2 }}</td>
+            <td class="tabular-nums">₦{{ mvt.total_cost|floatformat:2 }}</td>
+            <td>{{ mvt.created_at|date:"Y-m-d H:i" }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="8" class="text-muted">No stock movements recorded yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ==========================================================================
+     TAB 2: INVENTORY & FIFO BATCHES
+     ========================================================================== -->
+<div class="tab-content" id="tab-inventory">
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title">
+        <i class="fa-solid fa-boxes-stacked"></i> Master Inventory Items
+      </div>
+    </div>
+    <div class="table-container">
+      <table class="custom-table">
+        <thead>
+          <tr>
+            <th>SKU</th>
+            <th>Item Name</th>
+            <th>Category</th>
+            <th>UOM</th>
+            <th>Costing Method</th>
+            <th>Standard Cost (₦)</th>
+            <th>Quantity On Hand</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for sl in stock_levels %}
+          <tr onclick="openDrawer('{{ sl.item.name }}', 'Item Master ID #{{ sl.item.sku }}', '{{ sl.item.standard_cost }}', '{{ sl.quantity_on_hand }} {{ sl.item.uom.symbol }}', 'Live Balance')">
+            <td><code>{{ sl.item.sku }}</code></td>
+            <td><strong>{{ sl.item.name }}</strong></td>
+            <td>{{ sl.item.category.name }}</td>
+            <td>{{ sl.item.uom.symbol }}</td>
+            <td>
+              <span class="badge {% if sl.item.costing_method == 'FIFO' %}badge-fifo{% else %}badge-standard{% endif %}">
+                {{ sl.item.costing_method }}
+              </span>
+            </td>
+            <td class="tabular-nums">₦{{ sl.item.standard_cost|floatformat:2 }}</td>
+            <td style="font-weight: 700; color: var(--gold-400);" class="tabular-nums">{{ sl.quantity_on_hand }} {{ sl.item.uom.symbol }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title">
+        <i class="fa-solid fa-layer-group"></i> Active FIFO Batch Lots (Auto-Depleted Oldest First)
+      </div>
+    </div>
+    <div class="table-container">
+      <table class="custom-table">
+        <thead>
+          <tr>
+            <th>Batch Lot ID</th>
+            <th>Item</th>
+            <th>Unit Cost (₦)</th>
+            <th>Initial Qty</th>
+            <th>Remaining Qty</th>
+            <th>Status</th>
+            <th>Ingested Date</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for b in batches %}
+          <tr onclick="openDrawer('{{ b.item.name }}', 'Batch Lot #{{ b.batch_number }}', '{{ b.unit_cost }}', '{{ b.remaining_quantity }} of {{ b.initial_quantity }} {{ b.item.uom.symbol }}', '{{ b.created_at|date:"Y-m-d" }}')">
+            <td><code>{{ b.batch_number }}</code></td>
+            <td><strong>{{ b.item.name }}</strong></td>
+            <td class="tabular-nums">₦{{ b.unit_cost|floatformat:2 }}</td>
+            <td class="tabular-nums">{{ b.initial_quantity }} {{ b.item.uom.symbol }}</td>
+            <td style="font-weight: 700; color: var(--white);" class="tabular-nums">{{ b.remaining_quantity }} {{ b.item.uom.symbol }}</td>
+            <td><span class="badge badge-success">ACTIVE LOT</span></td>
+            <td>{{ b.created_at|date:"Y-m-d" }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="7">No active batches available.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ==========================================================================
+     TAB 3: INTER-BRANCH TRANSFERS
+     ========================================================================== -->
+<div class="tab-content" id="tab-transfers">
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title">
+        <i class="fa-solid fa-truck-arrow-right"></i> Inter-Branch Stock Transfers & Handoff Tracking
+      </div>
+      {% if user.role == 'SUPER_ADMIN' or user.role == 'TENANT_ADMIN' or user.role == 'BRANCH_MANAGER' %}
+      <button class="btn btn-gold" onclick="openModal('transferModal')">
+        <i class="fa-solid fa-paper-plane"></i> Execute Inter-Branch Transfer
+      </button>
+      {% endif %}
+    </div>
+    <div class="table-container">
+      <table class="custom-table">
+        <thead>
+          <tr>
+            <th>Transfer #</th>
+            <th>From (Source)</th>
+            <th>To (Destination)</th>
+            <th>Status</th>
+            <th>Item Line Breakdown</th>
+            <th>Handoff Discrepancy</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for trf in transfers %}
+          <tr>
+            <td><code>{{ trf.transfer_number }}</code></td>
+            <td><strong>{{ trf.source_branch.name }}</strong></td>
+            <td><strong>{{ trf.destination_branch.name }}</strong></td>
+            <td>
+              <span class="badge {% if trf.status == 'DISCREPANCY' %}badge-danger{% elif trf.status == 'COMPLETED' %}badge-success{% else %}badge-warning{% endif %}">
+                {{ trf.status }}
+              </span>
+            </td>
+            <td>
+              {% for line in trf.lines.all %}
+                <div style="font-size: 12px;">
+                  {{ line.item.name }}: Shipped {{ line.shipped_quantity }} -> Recv {{ line.received_quantity }}
+                </div>
+              {% endfor %}
+            </td>
+            <td>
+              {% for line in trf.lines.all %}
+                {% if line.variance_quantity > 0 %}
+                  <span class="badge badge-danger tabular-nums">
+                    Shortage: {{ line.variance_quantity }} {{ line.item.uom.symbol }} (Loss Entry Posted)
+                  </span>
+                {% else %}
+                  <span class="badge badge-success">Verified Count</span>
+                {% endif %}
+              {% endfor %}
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="6">No inter-branch transfers recorded yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ==========================================================================
+     TAB 4: PROCUREMENT & GRN
+     ========================================================================== -->
+<div class="tab-content" id="tab-procurement">
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title">
+        <i class="fa-solid fa-file-invoice-dollar"></i> Purchase Orders & Goods Received Notes (GRN)
+      </div>
+    </div>
+    <div class="table-container">
+      <table class="custom-table">
+        <thead>
+          <tr>
+            <th>PO Number</th>
+            <th>Supplier</th>
+            <th>Order Date</th>
+            <th>Status</th>
+            <th>Total Amount (₦)</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for po in pos_list %}
+          <tr>
+            <td><code>{{ po.po_number }}</code></td>
+            <td><strong>{{ po.supplier.name }}</strong></td>
+            <td>{{ po.order_date }}</td>
+            <td><span class="badge badge-warning">{{ po.status }}</span></td>
+            <td class="tabular-nums">₦{{ po.total_amount|floatformat:2 }}</td>
+            <td>
+              {% if user.role == 'SUPER_ADMIN' or user.role == 'TENANT_ADMIN' or user.role == 'INVENTORY_MANAGER' %}
+              <button class="btn btn-navy" onclick="openModal('grnModal')">
+                <i class="fa-solid fa-box-open"></i> Receive & Ingest Batch
+              </button>
+              {% else %}
+              <span class="text-muted" style="font-size: 12px;">View Only</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ==========================================================================
+     TAB 5: RECIPES & PRODUCTION
+     ========================================================================== -->
+<div class="tab-content" id="tab-recipes">
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title">
+        <i class="fa-solid fa-fire-burner"></i> Kitchen Recipes & Batch Production
+      </div>
+    </div>
+    <div class="table-container">
+      <table class="custom-table">
+        <thead>
+          <tr>
+            <th>Recipe Name</th>
+            <th>Yield Quantity</th>
+            <th>Prep Time</th>
+            <th>Raw Ingredients</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in recipes_list %}
+          <tr>
+            <td><strong>{{ r.name }}</strong></td>
+            <td>{{ r.yield_quantity }} {{ r.yield_uom.symbol }}</td>
+            <td>{{ r.preparation_time_mins }} mins</td>
+            <td>
+              {% for ing in r.ingredients.all %}
+                <span class="badge badge-fifo" style="margin-right: 4px;">
+                  {{ ing.item.name }}: {{ ing.quantity }} {{ ing.uom.symbol }}
+                </span>
+              {% endfor %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ==========================================================================
+     TAB 6: FINANCIAL LEDGER (NGN)
+     ========================================================================== -->
+<div class="tab-content" id="tab-finance">
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title">
+        <i class="fa-solid fa-book-journal-whills"></i> Double-Entry Journal Entries (NGN ₦)
+      </div>
+    </div>
+    <div class="table-container">
+      <table class="custom-table">
+        <thead>
+          <tr>
+            <th>Entry #</th>
+            <th>Date</th>
+            <th>Description</th>
+            <th>Reference</th>
+            <th>Status</th>
+            <th>Lines Breakdown</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for je in journal_entries %}
+          <tr>
+            <td><code>{{ je.entry_number }}</code></td>
+            <td>{{ je.date }}</td>
+            <td>{{ je.description }}</td>
+            <td>{{ je.reference }}</td>
+            <td><span class="badge badge-success">{{ je.status }}</span></td>
+            <td>
+              {% for line in je.lines.all %}
+                <div style="font-size: 12px;" class="tabular-nums">
+                  {{ line.account.name }} | 
+                  {% if line.debit > 0 %}<span style="color: var(--status-success);">Dr: ₦{{ line.debit|floatformat:2 }}</span>{% endif %}
+                  {% if line.credit > 0 %}<span style="color: var(--gold-400);">Cr: ₦{{ line.credit|floatformat:2 }}</span>{% endif %}
+                </div>
+              {% endfor %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ==========================================================================
+     TAB 7: IMMUTABLE AUDIT LOG
+     ========================================================================== -->
+<div class="tab-content" id="tab-audit">
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title">
+        <i class="fa-solid fa-shield-halved"></i> Immutable System Audit Trail
+      </div>
+    </div>
+    <div class="table-container">
+      <table class="custom-table">
+        <thead>
+          <tr>
+            <th>Action</th>
+            <th>Resource</th>
+            <th>Resource ID</th>
+            <th>User</th>
+            <th>Payload Details</th>
+            <th>Timestamp</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for log in audit_logs %}
+          <tr>
+            <td><span class="badge badge-warning">{{ log.action }}</span></td>
+            <td>{{ log.resource_type }}</td>
+            <td><code>#{{ log.resource_id }}</code></td>
+            <td>{{ log.user.get_full_name|default:log.user.email|default:"System Engine" }}</td>
+            <td><pre style="font-size: 11px; color: var(--gold-400);">{{ log.payload }}</pre></td>
+            <td>{{ log.created_at|date:"Y-m-d H:i" }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="6">No audit logs captured.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- SLIDE-OVER DRAWER FOR BATCH & ITEM LINEAGE -->
+<div class="drawer-overlay" id="itemDrawerOverlay">
+  <div class="drawer-content">
+    <div class="drawer-header">
+      <h3 class="drawer-title" id="drawerTitle">Batch Lineage Inspector</h3>
+      <button class="close-modal" onclick="closeDrawer()">&times;</button>
+    </div>
+    <div style="margin-bottom: 20px;">
+      <div style="font-size: 12px; color: var(--gray-400); text-transform: uppercase;">Reference / Batch ID</div>
+      <div style="font-size: 18px; font-weight: 700; color: var(--gold-400);" id="drawerBatchId">LOT-20260701-A</div>
+    </div>
+    <div style="margin-bottom: 20px;">
+      <div style="font-size: 12px; color: var(--gray-400); text-transform: uppercase;">Unit Acquisition Cost</div>
+      <div style="font-size: 22px; font-weight: 800; color: var(--white);" class="tabular-nums" id="drawerCost">₦4,200.00</div>
+    </div>
+    <div style="margin-bottom: 20px;">
+      <div style="font-size: 12px; color: var(--gray-400); text-transform: uppercase;">Available Quantity</div>
+      <div style="font-size: 16px; color: var(--white);" class="tabular-nums" id="drawerQty">20.000 kg</div>
+    </div>
+    <div style="margin-bottom: 20px;">
+      <div style="font-size: 12px; color: var(--gray-400); text-transform: uppercase;">Ingested Date</div>
+      <div style="font-size: 14px; color: var(--gray-400);" id="drawerDate">2026-07-20</div>
+    </div>
+  </div>
+</div>
+
+<!-- Kitchen Waste Logger Modal -->
+<div class="modal-overlay" id="kitchenWasteModal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3 class="modal-title"><i class="fa-solid fa-trash-can" style="color: var(--gold-500);"></i> Kitchen Waste & Spoilage Logger</h3>
+      <button class="close-modal" onclick="closeModal('kitchenWasteModal')">&times;</button>
+    </div>
+    <form action="{% url 'dashboard:log-waste' %}" method="POST">
+      {% csrf_token %}
+      <div class="form-group">
+        <label class="form-label">Ingredient / Item</label>
+        <select name="item_id" class="form-control" required>
+          {% for sl in stock_levels %}
+            <option value="{{ sl.item.id }}">{{ sl.item.name }} (Available: {{ sl.quantity_on_hand }} {{ sl.item.uom.symbol }})</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Spoiled Quantity</label>
+        <input type="number" name="quantity" class="form-control" value="2.000" step="0.1" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Waste Reason</label>
+        <input type="text" name="reason" class="form-control" value="Dropped on floor during kitchen prep" required>
+      </div>
+      <div style="display: flex; justify-content: flex-end; gap: 12px; margin-top: 24px;">
+        <button type="button" class="btn btn-navy" onclick="closeModal('kitchenWasteModal')">Cancel</button>
+        <button type="submit" class="btn btn-gold">Execute Waste Depletion</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Inter-Branch Transfer Modal -->
+<div class="modal-overlay" id="transferModal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3 class="modal-title"><i class="fa-solid fa-truck-arrow-right" style="color: var(--gold-500);"></i> Execute Inter-Branch Stock Transfer</h3>
+      <button class="close-modal" onclick="closeModal('transferModal')">&times;</button>
+    </div>
+    <form action="{% url 'dashboard:create-transfer' %}" method="POST">
+      {% csrf_token %}
+      <div class="form-group">
+        <label class="form-label">Source Branch (Dispatch)</label>
+        <input type="text" class="form-control" value="{{ branch.name }}" readonly>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Destination Branch (Receiving)</label>
+        <select name="destination_branch_id" class="form-control" required>
+          <option value="{{ outlet_branch.id }}">{{ outlet_branch.name }} ({{ outlet_branch.code }})</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Select Item</label>
+        <select name="item_id" class="form-control" required>
+          {% for sl in stock_levels %}
+            <option value="{{ sl.item.id }}">{{ sl.item.name }} (Available: {{ sl.quantity_on_hand }} {{ sl.item.uom.symbol }})</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Shipped Quantity</label>
+        <input type="number" name="quantity" class="form-control" value="20.000" step="0.5" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Received Quantity (Simulate Shortage if &lt; Shipped)</label>
+        <input type="number" name="received_quantity" class="form-control" value="18.000" step="0.5" required>
+      </div>
+      <div style="display: flex; justify-content: flex-end; gap: 12px; margin-top: 24px;">
+        <button type="button" class="btn btn-navy" onclick="closeModal('transferModal')">Cancel</button>
+        <button type="submit" class="btn btn-gold">Execute Transfer & Verify Count</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Depletion Simulator Modal -->
+<div class="modal-overlay" id="depletionModal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3 class="modal-title"><i class="fa-solid fa-bolt" style="color: var(--gold-500);"></i> POS Sales Depletion Engine</h3>
+      <button class="close-modal" onclick="closeModal('depletionModal')">&times;</button>
+    </div>
+    <form action="{% url 'dashboard:pos-deplete' %}" method="POST">
+      {% csrf_token %}
+      <div class="form-group">
+        <label class="form-label">Select Recipe / Dish</label>
+        <select name="recipe_id" class="form-control" required>
+          {% for r in recipes_list %}
+            <option value="{{ r.id }}">{{ r.name }} (Yield: {{ r.yield_quantity }} {{ r.yield_uom.symbol }})</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Portions Sold</label>
+        <input type="number" name="portions" class="form-control" value="2" min="1" required>
+      </div>
+      <div style="display: flex; justify-content: flex-end; gap: 12px; margin-top: 24px;">
+        <button type="button" class="btn btn-navy" onclick="closeModal('depletionModal')">Cancel</button>
+        <button type="submit" class="btn btn-gold">Execute Real FIFO Depletion</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- GRN Modal -->
+<div class="modal-overlay" id="grnModal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3 class="modal-title"><i class="fa-solid fa-box-open" style="color: var(--gold-500);"></i> Receive PO Shipment (GRN Ingest)</h3>
+      <button class="close-modal" onclick="closeModal('grnModal')">&times;</button>
+    </div>
+    <form action="{% url 'dashboard:receive-grn' %}" method="POST">
+      {% csrf_token %}
+      {% with po=pos_list.first %}
+        <input type="hidden" name="po_id" value="{{ po.id }}">
+      {% endwith %}
+      <div class="form-group">
+        <label class="form-label">Batch ID / Lot Number</label>
+        <input type="text" name="batch_number" class="form-control" value="LOT-20260720-RECV01" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Received Quantity (kg / L)</label>
+        <input type="number" name="quantity_received" class="form-control" value="50.000" step="0.5" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Acquisition Unit Cost (₦ NGN)</label>
+        <input type="number" name="unit_cost" class="form-control" value="4500.00" step="10.00" required>
+      </div>
+      <div style="display: flex; justify-content: flex-end; gap: 12px; margin-top: 24px;">
+        <button type="button" class="btn btn-navy" onclick="closeModal('grnModal')">Cancel</button>
+        <button type="submit" class="btn btn-gold">Confirm GRN & Auto-Ingest Batch</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  function openDrawer(itemName, batchId, cost, qty, dateStr) {
+    document.getElementById('drawerTitle').innerText = itemName;
+    document.getElementById('drawerBatchId').innerText = batchId;
+    document.getElementById('drawerCost').innerText = '₦' + parseFloat(cost).toLocaleString('en-US', {minimumFractionDigits: 2});
+    document.getElementById('drawerQty').innerText = qty;
+    document.getElementById('drawerDate').innerText = dateStr;
+    document.getElementById('itemDrawerOverlay').classList.add('active');
+  }
+
+  function closeDrawer() {
+    document.getElementById('itemDrawerOverlay').classList.remove('active');
+  }
+</script>
+{% endblock %}

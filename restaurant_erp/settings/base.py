@@ -98,7 +98,7 @@ MIDDLEWARE: list[str] = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     # Tenant resolution middleware — injected here after auth is resolved
-    # "apps.organization.middleware.TenantMiddleware",  # Uncomment when built
+    "apps.organization.middleware.TenantMiddleware",
 ]
 
 # ─── URL Configuration ────────────────────────────────────────────────────────
@@ -143,11 +143,14 @@ DATABASES: dict = {
 # Wrap all database operations in a transaction by default (safety net)
 DATABASES["default"]["CONN_MAX_AGE"] = 60  # seconds — persistent connections
 
+# ─── Currency Settings ────────────────────────────────────────────────────────
+CURRENCY_CODE: str = "NGN"
+CURRENCY_SYMBOL: str = "₦"
+
 # ─── Authentication ───────────────────────────────────────────────────────────
 
 # Point to the custom User model defined in apps.authentication
-# (Uncomment once apps.authentication.models.User is created)
-# AUTH_USER_MODEL = "authentication.User"
+AUTH_USER_MODEL = "authentication.User"
 
 AUTH_PASSWORD_VALIDATORS: list[dict] = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},

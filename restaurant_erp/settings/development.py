@@ -20,6 +20,14 @@ DEBUG: bool = True
 
 ALLOWED_HOSTS: list[str] = ["localhost", "127.0.0.1", "0.0.0.0"]
 
+# ─── Database ─────────────────────────────────────────────────────────────────
+DATABASES: dict = {
+    "default": {
+        "ENGINE": "django.db.backends.sqlite3",
+        "NAME": BASE_DIR / "db.sqlite3",
+    }
+}
+
 # ─── Email ────────────────────────────────────────────────────────────────────
 # Print emails to the console in development — no SMTP required.
 
@@ -79,7 +87,7 @@ LOGGING: dict = {  # type: ignore[assignment]
     "loggers": {
         "django.db.backends": {
             "handlers": ["console"],
-            "level": "DEBUG",      # Log every SQL query
+            "level": "INFO",
             "propagate": False,
         },
         "apps": {

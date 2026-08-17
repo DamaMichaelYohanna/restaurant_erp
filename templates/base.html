@@ -1,0 +1,160 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}Restaurant ERP — SaaS Platform{% endblock %}</title>
+  
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
+  
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  
+  <!-- System Design Styles (Navy, Gold, White, Black) -->
+  <link rel="stylesheet" href="{% static 'css/styles.css' %}">
+  
+  {% block extra_css %}{% endblock %}
+</head>
+<body>
+  <div class="app-container">
+    <!-- Sidebar Navigation -->
+    <aside class="sidebar">
+      <div class="brand-header">
+        <div class="brand-logo">₦</div>
+        <div class="brand-text">
+          RESTAURANT ERP
+          <span>SaaS PLATFORM</span>
+        </div>
+      </div>
+      
+      <nav class="nav-menu">
+        <div class="nav-section-title">Core Operations</div>
+        <a class="nav-item active" data-tab="tab-overview">
+          <i class="fa-solid fa-chart-line"></i> Executive Dashboard
+        </a>
+        
+        {% if user.role == 'SUPER_ADMIN' or user.role == 'TENANT_ADMIN' or user.role == 'INVENTORY_MANAGER' or user.role == 'BRANCH_MANAGER' %}
+        <a class="nav-item" data-tab="tab-inventory">
+          <i class="fa-solid fa-boxes-stacked"></i> Inventory & FIFO Batches
+        </a>
+        {% endif %}
+
+        {% if user.role == 'SUPER_ADMIN' or user.role == 'TENANT_ADMIN' or user.role == 'BRANCH_MANAGER' or user.role == 'INVENTORY_MANAGER' %}
+        <a class="nav-item" data-tab="tab-transfers">
+          <i class="fa-solid fa-truck-arrow-right"></i> Inter-Branch Transfers
+        </a>
+        {% endif %}
+
+        {% if user.role == 'SUPER_ADMIN' or user.role == 'TENANT_ADMIN' or user.role == 'INVENTORY_MANAGER' %}
+        <a class="nav-item" data-tab="tab-procurement">
+          <i class="fa-solid fa-truck-ramp-box"></i> Procurement & GRN
+        </a>
+        {% endif %}
+
+        {% if user.role == 'SUPER_ADMIN' or user.role == 'TENANT_ADMIN' or user.role == 'CHEF' %}
+        <a class="nav-item" data-tab="tab-recipes">
+          <i class="fa-solid fa-utensils"></i> Recipes & Production
+        </a>
+        {% endif %}
+
+        {% if user.role == 'SUPER_ADMIN' or user.role == 'TENANT_ADMIN' or user.role == 'ACCOUNTANT' %}
+        <a class="nav-item" data-tab="tab-finance">
+          <i class="fa-solid fa-calculator"></i> Financial Ledger (NGN)
+        </a>
+        {% endif %}
+        
+        <div class="nav-section-title">System & Security</div>
+        {% if user.role == 'SUPER_ADMIN' or user.role == 'TENANT_ADMIN' %}
+        <a class="nav-item" data-tab="tab-audit">
+          <i class="fa-solid fa-shield-halved"></i> Immutable Audit Log
+        </a>
+        {% endif %}
+      </nav>
+      
+      <div class="user-profile-widget">
+        <div class="avatar">{{ user.first_name|default:"A"|slice:":1" }}{{ user.last_name|default:"U"|slice:":1" }}</div>
+        <div class="user-info">
+          <div class="user-name">{{ user.get_full_name|default:user.email }}</div>
+          <div class="user-role">{{ user.role }}</div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <div class="main-wrapper">
+      <header class="topbar">
+        <div class="topbar-left">
+          <div class="branch-badge">
+            <i class="fa-solid fa-store"></i>
+            <span>{{ branch.name }} ({{ branch.code }})</span>
+          </div>
+        </div>
+        
+        <div class="topbar-right">
+          <!-- Real Django Role Session Switcher -->
+          <form action="{% url 'dashboard:switch-role' %}" method="POST" id="roleForm" style="display: flex; align-items: center; gap: 8px;">
+            {% csrf_token %}
+            <span style="font-size: 11px; color: var(--gold-400); font-weight: 600;">TEST ROLES (Pass: <code>12345678</code>):</span>
+            <select name="email" class="role-switcher" onchange="document.getElementById('roleForm').submit();">
+              <option value="admin@royalfeast.ng" {% if user.email == 'admin@royalfeast.ng' %}selected{% endif %}>👑 Tenant Admin</option>
+              <option value="storekeeper@royalfeast.ng" {% if user.email == 'storekeeper@royalfeast.ng' %}selected{% endif %}>📦 Storekeeper</option>
+              <option value="chef@royalfeast.ng" {% if user.email == 'chef@royalfeast.ng' %}selected{% endif %}>🍳 Kitchen Chef</option>
+              <option value="accountant@royalfeast.ng" {% if user.email == 'accountant@royalfeast.ng' %}selected{% endif %}>💰 Finance Accountant</option>
+              <option value="manager@royalfeast.ng" {% if user.email == 'manager@royalfeast.ng' %}selected{% endif %}>🏬 Branch Manager</option>
+            </select>
+          </form>
+        </div>
+      </header>
+      
+      <main class="content-body">
+        <!-- Django Flash Messages -->
+        {% if messages %}
+          {% for message in messages %}
+            <div class="badge {% if message.tags == 'success' %}badge-success{% elif message.tags == 'warning' %}badge-warning{% else %}badge-danger{% endif %}" style="width: 100%; padding: 14px; margin-bottom: 20px; font-size: 13px; text-transform: none; border-radius: var(--radius-md);">
+              <i class="fa-solid fa-circle-info"></i> {{ message }}
+            </div>
+          {% endfor %}
+        {% endif %}
+
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+
+  <script>
+    // Tab Switching Logic
+    document.querySelectorAll('.nav-item').forEach(item => {
+      item.addEventListener('click', function() {
+        document.querySelectorAll('.nav-item').forEach(i => i.classList.remove('active'));
+        this.classList.add('active');
+        
+        const tabId = this.getAttribute('data-tab');
+        document.querySelectorAll('.tab-content').forEach(tab => {
+          tab.classList.remove('active');
+        });
+        const targetTab = document.getElementById(tabId);
+        if (targetTab) {
+          targetTab.classList.add('active');
+        }
+      });
+    });
+
+    // Modal Handlers
+    function openModal(modalId) {
+      const modal = document.getElementById(modalId);
+      if (modal) modal.classList.add('active');
+    }
+
+    function closeModal(modalId) {
+      const modal = document.getElementById(modalId);
+      if (modal) modal.classList.remove('active');
+    }
+  </script>
+
+  {% block extra_js %}{% endblock %}
+</body>
+</html>
